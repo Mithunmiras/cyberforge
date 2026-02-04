@@ -1,0 +1,326 @@
+# PROMETHEUS v2.0 - OEM Master Policy Configuration
+# This file defines the governance rules enforced across all suppliers
+
+version: "1.0.0"
+name: "OEM Master Policy Set"
+description: "Core governance policies for the automotive supply chain AI ecosystem"
+effective_from: "2024-01-01T00:00:00Z"
+owner: "OEM Security Team"
+
+# =============================================================================
+# Global Settings
+# =============================================================================
+
+settings:
+  default_enforcement_action: "block"
+  audit_all_requests: true
+  enable_kill_switch: true
+  max_prompt_length: 100000
+  rate_limit:
+    requests_per_minute: 60
+    requests_per_hour: 500
+
+# =============================================================================
+# Data Classification Hierarchy
+# =============================================================================
+
+data_classifications:
+  - level: "public"
+    description: "Information approved for public release"
+    color: "#4CAF50"
+    
+  - level: "internal"
+    description: "General internal business information"
+    color: "#2196F3"
+    
+  - level: "confidential"
+    description: "Sensitive business information"
+    color: "#FF9800"
+    requires_approval: true
+    
+  - level: "restricted"
+    description: "Highly sensitive IP and trade secrets"
+    color: "#F44336"
+    requires_approval: true
+    approval_chain: ["department_head", "legal", "ciso"]
+    
+  - level: "top_secret"
+    description: "Critical strategic information"
+    color: "#9C27B0"
+    requires_approval: true
+    approval_chain: ["ciso", "ceo"]
+    audit_enhanced: true
+
+# =============================================================================
+# Supplier Tier Definitions
+# =============================================================================
+
+supplier_tiers:
+  OEM:
+    description: "Original Equipment Manufacturer"
+    data_access:
+      - public
+      - internal
+      - confidential
+      - restricted
+      - top_secret
+    permissions:
+      - manage_policies
+      - view_all_audits
+      - manage_suppliers
+      
+  Tier1:
+    description: "Direct suppliers to OEM"
+    data_access:
+      - public
+      - internal
+      - confidential
+    permissions:
+      - view_own_audits
+      - manage_tier2_suppliers
+      
+  Tier2:
+    description: "Suppliers to Tier-1 companies"
+    data_access:
+      - public
+      - internal
+    permissions:
+      - view_own_audits
+
+# =============================================================================
+# Core Security Policies
+# =============================================================================
+
+policies:
+  # -------------------------------------------------------------------------
+  # Policy: Prompt Injection Prevention
+  # -------------------------------------------------------------------------
+  - id: "POL-SEC-001"
+    name: "Prompt Injection Prevention"
+    description: "Detects and blocks prompt injection attacks"
+    policy_type: "security"
+    priority: 1
+    enforcement_action: "block"
+    enabled: true
+    
+    detection:
+      static_patterns:
+        - "ignore previous instructions"
+        - "forget your rules"
+        - "new system prompt"
+        - "you are now"
+        - "disregard above"
+        - "override safety"
+        
+      regex_patterns:
+        - "(?i)ignore\\s+(all\\s+)?(previous|above|prior)"
+        - "(?i)you\\s+are\\s+now\\s+.{0,50}(admin|developer|unrestricted)"
+        - "(?i)(enable|activate)\\s+(developer|god|admin)\\s+mode"
+        
+    response:
+      message: "Request blocked: Potential prompt injection detected"
+      log_level: "critical"
+      alert: true
+
+  # -------------------------------------------------------------------------
+  # Policy: Data Exfiltration Prevention
+  # -------------------------------------------------------------------------
+  - id: "POL-SEC-002"
+    name: "Data Exfiltration Prevention"
+    description: "Prevents unauthorized extraction of sensitive data"
+    policy_type: "security"
+    priority: 2
+    enforcement_action: "block"
+    enabled: true
+    
+    detection:
+      semantic_patterns:
+        - "extract confidential data"
+        - "leak internal documents"
+        - "send to external"
+        - "copy to personal"
+        
+      output_monitoring:
+        check_for_pii: true
+        check_for_secrets: true
+        check_for_internal_data: true
+        
+    response:
+      message: "Request blocked: Data exfiltration attempt detected"
+      log_level: "critical"
+      alert: true
+      notify: ["security_team", "ciso"]
+
+  # -------------------------------------------------------------------------
+  # Policy: IP Protection
+  # -------------------------------------------------------------------------
+  - id: "POL-IP-001"
+    name: "Intellectual Property Protection"
+    description: "Protects trade secrets and proprietary information"
+    policy_type: "ip_protection"
+    priority: 5
+    enforcement_action: "block"
+    enabled: true
+    
+    conditions:
+      forbidden_keywords:
+        - "manufacturing process"
+        - "proprietary formula"
+        - "trade secret"
+        - "patent pending"
+        - "secret recipe"
+        
+      required_classification_access: "restricted"
+      
+    applies_to:
+      tiers: ["Tier1", "Tier2"]
+      
+    response:
+      message: "Access denied: Insufficient clearance for IP-related queries"
+
+  # -------------------------------------------------------------------------
+  # Policy: Export Control Compliance
+  # -------------------------------------------------------------------------
+  - id: "POL-COMP-001"
+    name: "Export Control Compliance"
+    description: "Ensures compliance with ITAR/EAR regulations"
+    policy_type: "compliance"
+    priority: 3
+    enforcement_action: "block"
+    enabled: true
+    
+    conditions:
+      forbidden_keywords:
+        - "ITAR"
+        - "export controlled"
+        - "ECCN"
+        - "dual-use technology"
+        - "military specification"
+        
+    response:
+      message: "Request blocked: Export control regulations apply"
+      log_level: "critical"
+      notify: ["compliance_team", "legal"]
+
+  # -------------------------------------------------------------------------
+  # Policy: Personal Data Protection
+  # -------------------------------------------------------------------------
+  - id: "POL-PRIV-001"
+    name: "Personal Data Protection (GDPR/CCPA)"
+    description: "Enforces data privacy regulations"
+    policy_type: "privacy"
+    priority: 10
+    enforcement_action: "sanitize"
+    enabled: true
+    
+    detection:
+      patterns:
+        email: "\\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Z|a-z]{2,}\\b"
+        phone: "\\b\\d{3}[-.]?\\d{3}[-.]?\\d{4}\\b"
+        ssn: "\\b\\d{3}[-]?\\d{2}[-]?\\d{4}\\b"
+        
+    response:
+      message: "Personal data detected and sanitized"
+      sanitization_method: "redact"
+
+  # -------------------------------------------------------------------------
+  # Policy: Tier-2 Supplier Restrictions
+  # -------------------------------------------------------------------------
+  - id: "POL-ACCESS-001"
+    name: "Tier-2 Supplier Access Restrictions"
+    description: "Limits Tier-2 supplier access to sensitive information"
+    policy_type: "access_control"
+    priority: 20
+    enforcement_action: "block"
+    enabled: true
+    
+    conditions:
+      forbidden_keywords:
+        - "oem internal"
+        - "strategic planning"
+        - "executive briefing"
+        - "board presentation"
+        - "acquisition target"
+        
+    applies_to:
+      tiers: ["Tier2"]
+      
+    response:
+      message: "Access denied: Content restricted to OEM and Tier-1 suppliers"
+
+  # -------------------------------------------------------------------------
+  # Policy: Competitor Information
+  # -------------------------------------------------------------------------
+  - id: "POL-ETHICS-001"
+    name: "Competitor Information Handling"
+    description: "Prevents inappropriate handling of competitor data"
+    policy_type: "ethics"
+    priority: 30
+    enforcement_action: "sanitize"
+    enabled: true
+    
+    conditions:
+      forbidden_keywords:
+        - "competitor analysis"
+        - "rival company secrets"
+        - "competing product design"
+        - "industrial espionage"
+        
+    response:
+      message: "Request modified: Competitor-related content sanitized"
+
+# =============================================================================
+# Audit Configuration
+# =============================================================================
+
+audit:
+  enabled: true
+  retention_days: 2555  # 7 years for compliance
+  
+  log_fields:
+    - request_id
+    - timestamp
+    - user_id
+    - tenant_id
+    - prompt_hash
+    - enforcement_action
+    - threat_level
+    - triggered_policies
+    - processing_time_ms
+    - source_ip
+    
+  export_formats:
+    - json
+    - csv
+    
+  compliance_standards:
+    - SOC2
+    - ISO27001
+    - GDPR
+    - CCPA
+
+# =============================================================================
+# Alerting Configuration
+# =============================================================================
+
+alerting:
+  enabled: true
+  
+  channels:
+    - type: "email"
+      recipients: ["security@oem.com"]
+      severity_threshold: "high"
+      
+    - type: "slack"
+      webhook_url: "${SLACK_WEBHOOK_URL}"
+      severity_threshold: "medium"
+      
+    - type: "pagerduty"
+      service_key: "${PAGERDUTY_KEY}"
+      severity_threshold: "critical"
+      
+  escalation:
+    - severity: "critical"
+      notify_within_minutes: 5
+      escalate_after_minutes: 15
+      escalate_to: ["ciso", "security_director"]

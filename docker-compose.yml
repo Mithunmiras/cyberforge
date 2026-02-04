@@ -1,0 +1,192 @@
+# PROMETHEUS v2.0 - Docker Configuration
+# Production-ready multi-container setup
+
+version: '3.8'
+
+services:
+  # ===========================================================================
+  # PROMETHEUS API Server
+  # ===========================================================================
+  prometheus-api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: prometheus-api
+    ports:
+      - "8000:8000"
+    environment:
+      - APP_ENV=production
+      - DATABASE_URL=postgresql+asyncpg://prometheus:prometheus@postgres:5432/prometheus_db
+      - MONGODB_URL=mongodb://mongodb:27017
+      - REDIS_URL=redis://redis:6379/0
+      - ELASTICSEARCH_URL=http://elasticsearch:9200
+    depends_on:
+      - postgres
+      - redis
+      - mongodb
+      - elasticsearch
+    volumes:
+      - ./policies:/app/policies:ro
+    networks:
+      - prometheus-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+        reservations:
+          memory: 512M
+
+  # ===========================================================================
+  # PostgreSQL - Primary Database
+  # ===========================================================================
+  postgres:
+    image: postgres:15-alpine
+    container_name: prometheus-postgres
+    environment:
+      POSTGRES_USER: prometheus
+      POSTGRES_PASSWORD: prometheus
+      POSTGRES_DB: prometheus_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./docker/init-db.sql:/docker-entrypoint-initdb.d/init.sql
+    networks:
+      - prometheus-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U prometheus"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ===========================================================================
+  # MongoDB - Audit Logs
+  # ===========================================================================
+  mongodb:
+    image: mongo:7.0
+    container_name: prometheus-mongodb
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongodb_data:/data/db
+    networks:
+      - prometheus-network
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ===========================================================================
+  # Redis - Caching & Sessions
+  # ===========================================================================
+  redis:
+    image: redis:7-alpine
+    container_name: prometheus-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - prometheus-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ===========================================================================
+  # Elasticsearch - Search & Analytics
+  # ===========================================================================
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.12.0
+    container_name: prometheus-elasticsearch
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - "ES_JAVA_OPTS=-Xms512m -Xmx512m"
+    ports:
+      - "9200:9200"
+    volumes:
+      - elasticsearch_data:/usr/share/elasticsearch/data
+    networks:
+      - prometheus-network
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:9200/_cluster/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  # ===========================================================================
+  # Prometheus Monitoring
+  # ===========================================================================
+  prometheus-monitoring:
+    image: prom/prometheus:v2.48.0
+    container_name: prometheus-monitoring
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./docker/prometheus.yml:/etc/prometheus/prometheus.yml
+      - prometheus_data:/prometheus
+    networks:
+      - prometheus-network
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+
+  # ===========================================================================
+  # Grafana Dashboard
+  # ===========================================================================
+  grafana:
+    image: grafana/grafana:10.2.0
+    container_name: prometheus-grafana
+    ports:
+      - "3001:3000"
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_USERS_ALLOW_SIGN_UP=false
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./docker/grafana/provisioning:/etc/grafana/provisioning
+    depends_on:
+      - prometheus-monitoring
+    networks:
+      - prometheus-network
+
+  # ===========================================================================
+  # React Dashboard (Frontend)
+  # ===========================================================================
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: prometheus-frontend
+    ports:
+      - "3000:80"
+    depends_on:
+      - prometheus-api
+    networks:
+      - prometheus-network
+
+# =============================================================================
+# Networks
+# =============================================================================
+networks:
+  prometheus-network:
+    driver: bridge
+
+# =============================================================================
+# Volumes
+# =============================================================================
+volumes:
+  postgres_data:
+  mongodb_data:
+  redis_data:
+  elasticsearch_data:
+  prometheus_data:
+  grafana_data:

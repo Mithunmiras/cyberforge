@@ -1,0 +1,228 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "PROMETHEUS v2.0 - AI Governance API",
+    "description": "Zero-Trust AI Governance Platform for Enterprise Generative AI",
+    "version": "2.0.0",
+    "contact": {
+      "name": "PROMETHEUS Security Team",
+      "email": "security@prometheus.example.com"
+    },
+    "license": {
+      "name": "Proprietary"
+    }
+  },
+  "servers": [
+    {
+      "url": "http://localhost:8000",
+      "description": "Development server"
+    },
+    {
+      "url": "https://api.prometheus.example.com",
+      "description": "Production server"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Governance",
+      "description": "AI request processing and enforcement"
+    },
+    {
+      "name": "Policies",
+      "description": "Policy management operations"
+    },
+    {
+      "name": "Dashboard",
+      "description": "Metrics and monitoring"
+    },
+    {
+      "name": "Health",
+      "description": "Health check endpoints"
+    }
+  ],
+  "paths": {
+    "/api/v1/governance/process": {
+      "post": {
+        "tags": ["Governance"],
+        "summary": "Process AI Request",
+        "description": "Process an AI prompt through the governance pipeline",
+        "operationId": "processPrompt",
+        "security": [{"bearerAuth": []}],
+        "parameters": [
+          {
+            "name": "X-Tenant-ID",
+            "in": "header",
+            "required": true,
+            "schema": {"type": "string"}
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {"$ref": "#/components/schemas/PromptRequest"}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Enforcement decision",
+            "content": {
+              "application/json": {
+                "schema": {"$ref": "#/components/schemas/EnforcementDecision"}
+              }
+            }
+          },
+          "400": {"description": "Invalid request"},
+          "401": {"description": "Unauthorized"},
+          "429": {"description": "Rate limit exceeded"}
+        }
+      }
+    },
+    "/api/v1/policies": {
+      "get": {
+        "tags": ["Policies"],
+        "summary": "List Policies",
+        "operationId": "listPolicies",
+        "security": [{"bearerAuth": []}],
+        "responses": {
+          "200": {
+            "description": "List of policies",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {"$ref": "#/components/schemas/Policy"}
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": ["Policies"],
+        "summary": "Create Policy",
+        "operationId": "createPolicy",
+        "security": [{"bearerAuth": []}],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {"$ref": "#/components/schemas/PolicyCreate"}
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Policy created",
+            "content": {
+              "application/json": {
+                "schema": {"$ref": "#/components/schemas/Policy"}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health": {
+      "get": {
+        "tags": ["Health"],
+        "summary": "Health Check",
+        "operationId": "healthCheck",
+        "responses": {
+          "200": {
+            "description": "System healthy",
+            "content": {
+              "application/json": {
+                "schema": {"$ref": "#/components/schemas/HealthResponse"}
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    },
+    "schemas": {
+      "PromptRequest": {
+        "type": "object",
+        "required": ["prompt", "model_id"],
+        "properties": {
+          "prompt": {"type": "string", "description": "The AI prompt to process"},
+          "model_id": {"type": "string", "description": "Target AI model identifier"},
+          "context": {"type": "object", "description": "Additional context"},
+          "documents": {
+            "type": "array",
+            "items": {"$ref": "#/components/schemas/Document"}
+          }
+        }
+      },
+      "Document": {
+        "type": "object",
+        "properties": {
+          "id": {"type": "string"},
+          "content": {"type": "string"},
+          "metadata": {"type": "object"}
+        }
+      },
+      "EnforcementDecision": {
+        "type": "object",
+        "properties": {
+          "request_id": {"type": "string"},
+          "timestamp": {"type": "string", "format": "date-time"},
+          "action": {"type": "string", "enum": ["allow", "block", "sanitize"]},
+          "threat_level": {"type": "string", "enum": ["none", "low", "medium", "high", "critical"]},
+          "final_prompt": {"type": "string"},
+          "processing_time_ms": {"type": "number"},
+          "explainability": {"$ref": "#/components/schemas/Explainability"}
+        }
+      },
+      "Explainability": {
+        "type": "object",
+        "properties": {
+          "summary": {"type": "string"},
+          "factors": {"type": "array", "items": {"type": "object"}},
+          "recommendations": {"type": "array", "items": {"type": "string"}}
+        }
+      },
+      "Policy": {
+        "type": "object",
+        "properties": {
+          "id": {"type": "string"},
+          "name": {"type": "string"},
+          "type": {"type": "string"},
+          "enforcement": {"type": "string"},
+          "priority": {"type": "integer"},
+          "enabled": {"type": "boolean"},
+          "conditions": {"type": "array", "items": {"type": "object"}}
+        }
+      },
+      "PolicyCreate": {
+        "type": "object",
+        "required": ["name", "type", "conditions"],
+        "properties": {
+          "name": {"type": "string"},
+          "type": {"type": "string"},
+          "enforcement": {"type": "string", "default": "block"},
+          "priority": {"type": "integer", "default": 100},
+          "conditions": {"type": "array", "items": {"type": "object"}}
+        }
+      },
+      "HealthResponse": {
+        "type": "object",
+        "properties": {
+          "status": {"type": "string"},
+          "version": {"type": "string"},
+          "timestamp": {"type": "string", "format": "date-time"}
+        }
+      }
+    }
+  }
+}
