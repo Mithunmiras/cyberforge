@@ -137,4 +137,4 @@ This project is intended for academic, research, and enterprise demonstration pu
 
 ## 👥 Contributors
 
-Built with ❤️ for enterprise AI security.
+Built with ❤️ for enterprise AI security By MIRAS.
